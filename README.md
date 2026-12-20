@@ -2,7 +2,7 @@
 
 **Moazzem Hossain Majumder** · CSE490D · BRAC University
 
-[Research poster](#research-poster) · [Dataset](#dataset) · [Methodology](#methodology) · [Results](#results) · [Match study](#match-study) · [Run the notebooks](#run-the-notebooks)
+[Research poster](#research-poster) · [Dataset](#dataset) · [Methodology](#methodology) · [Results](#results) · [Feature analysis](#feature-analysis) · [Match study](#match-study) · [Run the notebooks](#run-the-notebooks)
 
 When a player applies pressure, how likely is their team to regain control within **5 seconds**? How likely is the opponent to shoot within **20 seconds**? Both can happen in one sequence. In 190 training episodes, the pressing team regained control and still faced a shot inside the longer window.
 
@@ -144,6 +144,55 @@ Both intervals include zero. The data do not support the hypothesis that these h
 
 Each point groups episodes with similar predictions. Points above the diagonal indicate that outcomes occurred more often than predicted. [Notebook 4](notebooks/04_final_evaluation.ipynb) includes Brier scores, ROC AUC, average precision, league comparisons and two event sequences behind large errors.
 
+## Feature analysis
+
+[Notebook 6](notebooks/06_feature_importance_shap_and_ablation.ipynb) explains the two models chosen in Notebook 5 across all **28,640 test episodes**. It checks that the saved models reproduce the earlier scores and that the TreeSHAP contributions reconstruct each forecast.
+
+**What mattered most?** Recovery predictions depended on how the possession unfolded before pressure. Shot predictions depended heavily on where pressure began. The three checks below distinguish which inputs influence forecasts from which inputs are difficult to replace.
+
+| Check | LightGBM · recovery | XGBoost · opponent shot |
+|---|---|---|
+| Largest mean absolute SHAP contribution, in log odds | Prior events in this possession (0.1823) | Distance to own goal (0.6352) |
+| Largest log loss increase after shuffling one input | Time since losing possession (+0.00795) | Distance to own goal (+0.05383) |
+| Largest log loss increase after retraining without one input | Prior events in this possession (+0.00083) | Distance to the touchline (+0.00051) |
+
+![Top ten mean absolute TreeSHAP contributions for recovery and opponent shot models](docs/figures/shap.png)
+
+**Why the rankings differ.** Shuffling distance to goal disrupts a relationship the trained shot model relies on. When retrained without the two derived distances, the model can recover similar information from pitch coordinates. Removing that whole location group reduced shot ROC AUC from **0.7409 to 0.6075**.
+
+### What happened when features were removed?
+
+Each classifier was refitted 45 times, once per individual input and once per group. The settings and fixtures stayed fixed. The 14 input rows below use LightGBM and XGBoost throughout, so they isolate the effect of the extra features. Notebook 4 used histogram boosting for its primary comparison.
+
+| Inputs removed | Recovery ROC AUC | Shot ROC AUC |
+|---|---:|---:|
+| None (all 35 retained) | **0.6569** | **0.7409** |
+| All 21 additions | 0.5888 | 0.7340 |
+| Possession state and recent actions | 0.6347 | 0.7395 |
+| Current pressure location and related features | 0.6459 | 0.6075 |
+| Historical team outcomes | 0.6546 | 0.7400 |
+
+Among the new groups, possession state and recent actions made the clearest difference for recovery. Removing them increased log loss by **0.00529** (95% interval 0.00453 to 0.00605). For shots, removing that group raised loss by **0.00028**, and removing team outcome history raised it by **0.00025**. Much of the shot model's spatial information was already available in the original inputs.
+
+<details>
+<summary><strong>View permutation importance and both ablation plots</strong></summary>
+
+Each input was shuffled three times with its missingness indicator. Higher values indicate greater sensitivity to shuffling.
+
+![Permutation importance measured by increase in log loss](docs/figures/permutation.png)
+
+Positive ablation values mean that removing the feature increased log loss. Groups overlap, so their effects cannot be added together.
+
+![Grouped feature removals and their effect on test loss](docs/figures/group-ablation.png)
+
+![Ten individual removals with the largest loss penalties per outcome](docs/figures/single-ablation.png)
+
+</details>
+
+[All feature importance scores](docs/results/importance.csv) · [All 90 ablations and intervals](docs/results/ablation.csv)
+
+These are exploratory estimates of model dependence. The 95% intervals use 2,000 paired match resamples within leagues and are unadjusted for multiple comparisons. The analysis reuses the test fixtures and cannot establish the causal effect of pressing.
+
 ## Match study
 
 **Leicester City vs AFC Bournemouth · 2 January 2016.** Across 48 eligible Leicester pressure episodes, Leicester regained control within five seconds in six and Bournemouth shot within twenty seconds in seven. Each dotted line connects the starting pressure to the recorded outcome. The ball may have travelled through several players along the way.
@@ -169,7 +218,7 @@ Bournemouth entered the attacking third within twenty seconds in 11 episodes, si
 
 ## Research poster
 
-[Original poster before Notebook 5](https://github.com/moazzem-hossain-majumder/football-pressing-risk-recovery/blob/5f8a628b59ab3450d264b548989f9fb58d93876d/CSE490D_Poster/Pressing_Project/poster.pdf)
+[Poster through Notebook 5](https://github.com/moazzem-hossain-majumder/football-pressing-risk-recovery/blob/3a221611700ef0f7aae4d0e15ab50303986df567/CSE490D_Poster/Pressing_Project/poster.pdf) · [Original poster before Notebook 5](https://github.com/moazzem-hossain-majumder/football-pressing-risk-recovery/blob/5f8a628b59ab3450d264b548989f9fb58d93876d/CSE490D_Poster/Pressing_Project/poster.pdf)
 
 [Open the full resolution PDF](CSE490D_Poster/Pressing_Project/poster.pdf) · [Editable LaTeX and figures](CSE490D_Poster/Pressing_Project/)
 
@@ -201,6 +250,7 @@ Run each notebook from top to bottom, in order. The first run requires internet 
 | [03 · Training and selection](notebooks/03_features_and_model_training.ipynb) | Saves validation results, feature lists and twelve fitted pipelines under `outputs/models/`. |
 | [04 · Evaluation](notebooks/04_final_evaluation.ipynb) | Loads those pipelines and saves `test_metrics.csv` and `intervals.csv` in the same directory. |
 | [05 · Advanced features and boosting](notebooks/05_advanced_features_and_boosting.ipynb) | Compares the original and advanced features and saves models, validation scores, comparisons and paired intervals under `outputs/advanced_models/`. |
+| [06 · SHAP, importance and ablation](notebooks/06_feature_importance_shap_and_ablation.ipynb) | Uses native TreeSHAP from the fitted libraries and writes importance scores, episode explanations and ablations under `outputs/feature_analysis/`. |
 
 The downloader stores source files under `data/raw/football_pressing_study/`. The audit creates `outputs/football_dataset_audit_20261119/pressure_episodes.csv.gz`. Git excludes these local artifacts.
 

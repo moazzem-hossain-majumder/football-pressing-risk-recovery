@@ -31,7 +31,7 @@
 
 
 \section{Abstract}
-Can analysts predict a quick regain or an opponent shot when pressure begins? We compared classifiers on 1,517 matches from StatsBomb Open Data. Adding pressure and passing history alone showed little benefit. In an exploratory follow-up, richer possession and team features improved recovery ranking from 0.588 to 0.657 ROC AUC. Shot ranking improved more modestly, from 0.734 to 0.741.
+Can analysts predict a quick regain or an opponent shot when pressure begins? We compared classifiers on 1,517 matches from StatsBomb Open Data. Adding pressure and passing history alone showed little benefit. In an exploratory follow-up, richer possession and team features improved recovery ranking from 0.588 to 0.657 ROC AUC. Shot ranking rose from 0.734 to 0.741. Removing location features sharply reduced shot discrimination.
 
 \section{Literature Review}
 Tracking studies relate pressure near the ball to defensive success and use player positions to predict regains~\cite{keys,ml}. Counterpressing studies examine both recovery and exposure to shots~\cite{bauer,peters}. Opponent passing style offers another explanation for differences in response~\cite{style}. We test how much those historical tendencies add when only public events are available.
@@ -91,7 +91,7 @@ We split each league by date, keeping every match intact. We trained on 903 matc
 \end{tikzpicture}
 \caption{The original inputs cover location, time, score, recent pressures and historical passing style. We added 21 features including possession age, ball progression and prior team outcomes.}
 \end{figure}
-We ranked models by validation log loss. An early validation block calibrated AdaBoost. We reserved the remaining validation fixtures for model selection.
+Validation log loss determined model choice.
 \section{Results}
 \begin{table}
 \caption{Log loss on the same 28,640 test episodes. Lower is better. Bold indicates the validation choices.}
@@ -100,6 +100,8 @@ We ranked models by validation log loss. An early validation block calibrated Ad
 \toprule Model & Recovery & Shot risk\\\midrule
 Training rate & 0.34729 & 0.30270\\
 Boosting, 4 inputs & 0.34285 & 0.26518\\
+Logistic, 14 inputs & 0.34351 & 0.27100\\
+Forest, 14 inputs & 0.34272 & 0.26773\\
 Boosting, 14 inputs & 0.34255 & 0.26528\\
 \midrule
 \multicolumn{3}{@{}l}{\textbf{Expanded models with 35 inputs}}\\
@@ -116,26 +118,30 @@ AdaBoost & 0.33274 & 0.26718\\\bottomrule
 \end{figure}
 \end{pcolumn}
 \begin{pcolumn}
-\section{Analysis}
+\section{Feature analysis}
 \begin{highlight}[Main finding]
-Most of the recovery gain appeared when we expanded the inputs while keeping histogram boosting fixed. LightGBM added a smaller gain.
+Prior actions mattered for recovery. Location dominated shot risk.
 \end{highlight}
-\subsection{Recovery within five seconds}
-With 14 inputs, histogram boosting scored 0.588 ROC AUC. With 35 it reached 0.654. LightGBM reached 0.657. The combined feature set improved ranking, although individual contributions remain uncertain.
-\subsection{Shot risk within twenty seconds}
-XGBoost raised ROC AUC from 0.734 to 0.741. CatBoost had the lowest observed test loss. We retained XGBoost because it won on validation.
+\subsection{SHAP and feature importance}
+Mean absolute SHAP peaked for prior event count in recovery (0.182 log odds) and own goal distance in shots (0.635).
+
+The largest permutation penalties were time since loss for recovery (+0.00795 log loss) and own goal distance for shots (+0.05383).
+\subsection{Ablation study}
+We ran 45 refits per model, dropping inputs or groups.
 \begin{table}
-\caption{Original models with 14 inputs, test log loss.}
+\caption{ROC AUC for LightGBM recovery and XGBoost shots.}
 \small
 \begin{tabularx}{\linewidth}{@{}Xrr@{}}
-\toprule Classifier & Recovery & Shot risk\\\midrule
-Logistic regression & 0.34351 & 0.27100\\
-Random forest & 0.34272 & 0.26773\\
-Histogram boosting & 0.34255 & 0.26528\\\bottomrule
+\toprule Removed inputs & Recovery & Shot risk\\\midrule
+None (35 retained) & 0.657 & 0.741\\
+All 21 additions & 0.589 & 0.734\\
+Possession and actions & \textbf{0.635} & 0.739\\
+Location group & 0.646 & \textbf{0.607}\\\bottomrule
 \end{tabularx}
 \end{table}
+Coordinates could replace goal distance. Removing all current location inputs cut shot AUC by 0.133.
 \section{Future Work}
-The expanded analysis reused the original test fixtures. Confirm both gains on a new season before applying these rankings to current teams. Then remove one feature group at a time to measure how much possession state and team history contribute.
+Confirm the gains on a fresh season after reusing the test fixtures.
 \section{References}
 \begin{thebibliography}{9}
 \bibitem{keys} L. Forcher et al. The keys of pressing to gain the ball. Science and Medicine in Football, 2024.
