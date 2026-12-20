@@ -1,0 +1,10 @@
+/data/
+/outputs/
+/output/
+/Downloads/
+/visualizations/
+.ipynb_checkpoints/
+__pycache__/
+*.joblib
+*.log
+*.aux
