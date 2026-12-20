@@ -6,7 +6,7 @@
 
 When a player applies pressure, how likely is their team to regain control within **5 seconds**? How likely is the opponent to shoot within **20 seconds**? Both can happen in one sequence. In 190 training episodes, the pressing team regained control and still faced a shot inside the longer window.
 
-**Main finding.** On 312 later matches, pressure location, match time and score helped rank shot risk. Adding recent pressure activity and the opponent’s passing history produced no clear improvement for either outcome. Recovery remained harder to predict.
+**Main finding.** Expanding the original 14 inputs to 35 improved recovery ranking more than shot ranking. On the same 312 test matches, recovery ROC AUC rose from **0.588 to 0.657** with LightGBM and shot ROC AUC rose from **0.734 to 0.741** with XGBoost. These are exploratory comparisons because the original test results were already known.
 
 ![Side by side pitch maps of recovery and shot rates by the location where pressure began](docs/figures/outcomes.png)
 
@@ -87,6 +87,33 @@ The passing style bands use training tertiles of the opponent’s share of passe
 
 ## Results
 
+### Notebook 5 · Advanced feature comparison
+
+[Notebook 5](notebooks/05_advanced_features_and_boosting.ipynb) adds 21 inputs covering recent possession and ball progression, distances to goal, counterpress status, player advantage, interactions and each team's earlier recovery and shot rates. Team outcome histories use up to five prior training fixtures and stay frozen after training. The provider's counterpress flag is assumed available at prediction time.
+
+The earliest third of validation dates in each league was reserved for AdaBoost calibration. The remaining validation matches determined model settings and the preferred classifier for each outcome. **Bold values** identify those validation choices on the 28,640 test episodes. Lower log loss and higher ROC AUC are better.
+
+| Model (inputs) | Recovery loss | Recovery AUC | Shot loss | Shot AUC |
+|---|---:|---:|---:|---:|
+| Original histogram boosting (14) | 0.34255 | 0.5882 | 0.26528 | 0.7341 |
+| Histogram boosting (35) | 0.32927 | 0.6538 | 0.26405 | 0.7406 |
+| XGBoost (35) | 0.32913 | 0.6542 | **0.26393** | **0.7409** |
+| CatBoost (35) | 0.32959 | 0.6551 | 0.26362 | 0.7419 |
+| LightGBM (35) | **0.32882** | **0.6569** | 0.26405 | 0.7407 |
+| Calibrated AdaBoost (35) | 0.33274 | 0.6408 | 0.26718 | 0.7371 |
+
+**Recovery.** Keeping the histogram algorithm fixed while expanding its inputs reduced loss from 0.34255 to 0.32927. Switching to LightGBM reduced it further to 0.32882. Most of the gain was already present with the richer features.
+
+**Shot risk.** Validation selected XGBoost. CatBoost subsequently had the lowest observed test loss (0.26362). Choosing by that test result would give an optimistic comparison.
+
+![Test log loss with 14 and 35 features for each boosting model](docs/figures/advanced.png)
+
+Against the original 14 input model, the paired loss reductions were **0.01372** for recovery (97.5% interval 0.01233 to 0.01522) and **0.00135** for shots (0.00063 to 0.00215). We resampled whole matches 2,000 times within leagues. These intervals describe variation across the existing fixtures. A different season is needed to confirm the gains independently.
+
+### Notebook 4 · Original comparison
+
+The original experiment asked a narrower question. Did adding recent pressure activity and opponent passing history to location, time and score help on its own?
+
 The table reports **test log loss**. Lower values indicate better probability estimates. The constant benchmark assigns every episode its training outcome rate.
 
 | Classifier | Recovery baseline | Recovery + context | Shot baseline | Shot + context |
@@ -98,7 +125,7 @@ The table reports **test log loss**. Lower values indicate better probability es
 
 The basic boosting model reduced shot log loss by about **12.4%** relative to the constant benchmark. Its average precision was **0.297**, compared with a test shot rate of **0.090**. With context, recovery average precision was **0.144** against a recovery rate of **0.110**. The shot ranking offers a more promising starting point for selecting clips to review.
 
-### Did the extra features help?
+### Original comparison · uncertainty
 
 For each selected model, we subtracted contextual log loss from baseline log loss. A positive value favours context. We resampled whole test matches within each league 2,000 times, keeping both versions paired on the same episodes.
 
@@ -111,7 +138,7 @@ For each selected model, we subtracted contextual log loss from baseline log los
 
 Both intervals include zero. The data do not support the hypothesis that these historical features improve both forecasts. This study covers one season and observes only situations where pressure occurred. It cannot establish whether a team would have done better by retreating.
 
-### Calibration
+### Original comparison · calibration
 
 ![Observed outcome frequencies against predicted probabilities for recovery and shot risk](docs/figures/calibration.png)
 
@@ -142,6 +169,8 @@ Bournemouth entered the attacking third within twenty seconds in 11 episodes, si
 
 ## Research poster
 
+[Original poster before Notebook 5](https://github.com/moazzem-hossain-majumder/football-pressing-risk-recovery/blob/5f8a628b59ab3450d264b548989f9fb58d93876d/CSE490D_Poster/Pressing_Project/poster.pdf)
+
 [Open the full resolution PDF](CSE490D_Poster/Pressing_Project/poster.pdf) · [Editable LaTeX and figures](CSE490D_Poster/Pressing_Project/)
 
 [![BRAC University CSE490D research poster with the project design, pitch map and results](docs/figures/poster.png)](CSE490D_Poster/Pressing_Project/poster.pdf)
@@ -171,6 +200,7 @@ Run each notebook from top to bottom, in order. The first run requires internet 
 | [02 · Splits and exploration](notebooks/02_match_splits_and_training_eda.ipynb) | Verifies fixture separation and creates training plots and match maps. |
 | [03 · Training and selection](notebooks/03_features_and_model_training.ipynb) | Saves validation results, feature lists and twelve fitted pipelines under `outputs/models/`. |
 | [04 · Evaluation](notebooks/04_final_evaluation.ipynb) | Loads those pipelines and saves `test_metrics.csv` and `intervals.csv` in the same directory. |
+| [05 · Advanced features and boosting](notebooks/05_advanced_features_and_boosting.ipynb) | Compares the original and advanced features and saves models, validation scores, comparisons and paired intervals under `outputs/advanced_models/`. |
 
 The downloader stores source files under `data/raw/football_pressing_study/`. The audit creates `outputs/football_dataset_audit_20261119/pressure_episodes.csv.gz`. Git excludes these local artifacts.
 

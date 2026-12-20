@@ -31,14 +31,14 @@
 
 
 \section{Abstract}
-When a team presses, how likely is a quick regain or an opponent shot? Analysts can use these probabilities to select clips for review. We trained three classifiers on StatsBomb events from four European leagues and tested them on later fixtures. Preliminary results show that adding recent pressure activity and opponent passing history gave little improvement over location, time and score.
+Can analysts predict a quick regain or an opponent shot when pressure begins? We compared classifiers on 1,517 matches from StatsBomb Open Data. Adding pressure and passing history alone showed little benefit. In an exploratory follow-up, richer possession and team features improved recovery ranking from 0.588 to 0.657 ROC AUC. Shot ranking improved more modestly, from 0.734 to 0.741.
 
 \section{Literature Review}
 Tracking studies relate pressure near the ball to defensive success and use player positions to predict regains~\cite{keys,ml}. Counterpressing studies examine both recovery and exposure to shots~\cite{bauer,peters}. Opponent passing style offers another explanation for differences in response~\cite{style}. We test how much those historical tendencies add when only public events are available.
 
 \section{Research Objectives}
 \begin{highlight}[Research question]
-Do recent pressure activity and passing history improve both forecasts when pressure begins?
+How much do possession state and prior team performance add to each forecast?
 \end{highlight}
 \begin{enumerate}
 \item Estimate controlled recovery within five seconds and an opponent shot within twenty.
@@ -79,9 +79,9 @@ We split each league by date, keeping every match intact. We trained on 903 matc
 \begin{figure}
 \begin{tikzpicture}[x=.01\linewidth,y=1.1\pu]
 \node[block] (a) at (50,0) {First eligible pressure};
-\node[block] (b) at (23,-26) {Location, time, score};
-\node[key block] (c) at (76,-26) {Add prior context};
-\node[block] (d) at (50,-53) {Fit each classifier twice per outcome};
+\node[block] (b) at (23,-26) {14 original inputs};
+\node[key block] (c) at (76,-26) {35 expanded inputs};
+\node[block] (d) at (50,-53) {Fit paired boosting models per outcome};
 \node[block] (e) at (50,-77) {Compare on the same test fixtures};
 \draw[flow] (a.south) -- ++(0,-5) -| (b.north);
 \draw[flow] (a.south) -- ++(0,-5) -| (c.north);
@@ -89,43 +89,53 @@ We split each league by date, keeping every match intact. We trained on 903 matc
 \draw[flow] (c.south) -- ++(0,-5) -| (d.north);
 \draw[flow] (d) -- (e);
 \end{tikzpicture}
-\caption{Context uses the last five minutes of pressure activity and up to five previous opponent fixtures.}
+\caption{The original inputs cover location, time, score, recent pressures and historical passing style. We added 21 features including possession age, ball progression and prior team outcomes.}
 \end{figure}
-A completed pass, qualifying carry or goalkeeper collection establishes control. Follow up ends at a stoppage. We use only inputs available when pressure starts.
-\section{Preliminary Results}
-Validation selected gradient boosting for both tasks. Each test prediction comes from a frozen model.
+We ranked models by validation log loss. An early validation block calibrated AdaBoost. We reserved the remaining validation fixtures for model selection.
+\section{Results}
 \begin{table}
-\caption{Log loss on 28,640 test episodes. Lower is better.}
+\caption{Log loss on the same 28,640 test episodes. Lower is better. Bold indicates the validation choices.}
 \small
 \begin{tabularx}{\linewidth}{@{}Xrr@{}}
 \toprule Model & Recovery & Shot risk\\\midrule
 Training rate & 0.34729 & 0.30270\\
-Logistic with context & 0.34351 & 0.27100\\
-Forest with context & 0.34272 & 0.26773\\
-Boosting baseline & 0.34285 & \textbf{0.26518}\\
-Boosting with context & \textbf{0.34255} & 0.26528\\\bottomrule
+Boosting, 4 inputs & 0.34285 & 0.26518\\
+Boosting, 14 inputs & 0.34255 & 0.26528\\
+\midrule
+\multicolumn{3}{@{}l}{\textbf{Expanded models with 35 inputs}}\\
+Histogram boosting & 0.32927 & 0.26405\\
+LightGBM & \textbf{0.32882} & 0.26405\\
+XGBoost & 0.32913 & \textbf{0.26393}\\
+CatBoost & 0.32959 & 0.26362\\
+AdaBoost & 0.33274 & 0.26718\\\bottomrule
 \end{tabularx}
 \end{table}
 \begin{figure}
-\includegraphics[width=\linewidth]{intervals.pdf}
-\caption{Baseline loss minus context loss. Both 97.5\% intervals include zero across 2,000 match resamples stratified by league.}
+\includegraphics[width=\linewidth]{advanced_intervals.pdf}
+\caption{Loss reduction versus the 14 input model. The 97.5\% intervals use 2,000 match resamples within leagues.}
 \end{figure}
 \end{pcolumn}
 \begin{pcolumn}
 \section{Analysis}
 \begin{highlight}[Main finding]
-The added history showed no clear gain for either outcome. The joint hypothesis remains unsupported.
+Most of the recovery gain appeared when we expanded the inputs while keeping histogram boosting fixed. LightGBM added a smaller gain.
 \end{highlight}
-\subsection{Where predictions help}
-The basic boosting model reduced shot log loss by about 12\% relative to the training rate. Its shot ranking achieved an AUC of 0.735. Analysts could use this ranking to select sequences for review.
-\subsection{Where predictions struggle}
-Recovery remained harder to rank. Boosting with context achieved an AUC of 0.588. In one example, Levante recovered the ball 4.78 seconds after pressure despite an estimated probability of only 3.6\%.
+\subsection{Recovery within five seconds}
+With 14 inputs, histogram boosting scored 0.588 ROC AUC. With 35 it reached 0.654. LightGBM reached 0.657. The combined feature set improved ranking, although individual contributions remain uncertain.
+\subsection{Shot risk within twenty seconds}
+XGBoost raised ROC AUC from 0.734 to 0.741. CatBoost had the lowest observed test loss. We retained XGBoost because it won on validation.
+\begin{table}
+\caption{Original models with 14 inputs, test log loss.}
+\small
+\begin{tabularx}{\linewidth}{@{}Xrr@{}}
+\toprule Classifier & Recovery & Shot risk\\\midrule
+Logistic regression & 0.34351 & 0.27100\\
+Random forest & 0.34272 & 0.26773\\
+Histogram boosting & 0.34255 & 0.26528\\\bottomrule
+\end{tabularx}
+\end{table}
 \section{Future Work}
-\begin{itemize}
-\item Check borderline regains against video and repeat the analysis with three and eight second windows.
-\item Test whether defensive cover from tracking data improves recovery estimates.
-\item Evaluate on a later season before applying these rankings to current teams.
-\end{itemize}
+The expanded analysis reused the original test fixtures. Confirm both gains on a new season before applying these rankings to current teams. Then remove one feature group at a time to measure how much possession state and team history contribute.
 \section{References}
 \begin{thebibliography}{9}
 \bibitem{keys} L. Forcher et al. The keys of pressing to gain the ball. Science and Medicine in Football, 2024.
