@@ -1,0 +1,140 @@
+\documentclass[width=48in,height=24in,columns=4,header=band,textscale=0.87]{researchposter}
+
+% ---- Colours ---------------------------------------------------------
+\definecolor{accent}{RGB}{0,111,148}    % title band, sub-headings, boxes
+\definecolor{second}{RGB}{194,80,12}    % your own result, takeaways
+\colorlet{headingrule}{accent}          % line under section headings
+
+% ---- Title band ------------------------------------------------------
+\title{Predicting Ball Recovery and Shot Risk After Pressure in Football}
+\course{CSE490D: Introduction to Football Data and Analytics}
+\author{Moazzem Hossain Majumder}
+\institute{Department of Computer Science and Engineering, BRAC University}
+
+
+\logoleft{bracu_logo.pdf}
+% On the right: a second logo, or a QR code if \logoright stays empty.
+% Point the QR code at your code repository.
+\logoright{}
+\qrlink{https://github.com/moazzem-hossain-majumder/football-pressing-risk-recovery}
+\qrcaption{View notebooks}
+
+% ======================================================================
+\ifdefined\XeTeXversion\renewcommand{\lsstyle}{}\fi
+\begin{document}
+\maketitle
+
+\begin{postercolumns}
+
+% ------------------------------------------- 
+\begin{pcolumn}
+
+
+\section{Abstract}
+When a team presses, how likely is a quick regain or an opponent shot? Analysts can use these probabilities to select clips for review. We trained three classifiers on StatsBomb events from four European leagues and tested them on later fixtures. Preliminary results show that adding recent pressure activity and opponent passing history gave little improvement over location, time and score.
+
+\section{Literature Review}
+Tracking studies relate pressure near the ball to defensive success and use player positions to predict regains~\cite{keys,ml}. Counterpressing studies examine both recovery and exposure to shots~\cite{bauer,peters}. Opponent passing style offers another explanation for differences in response~\cite{style}. We test how much those historical tendencies add when only public events are available.
+
+\section{Research Objectives}
+\begin{highlight}[Research question]
+Do recent pressure activity and passing history improve both forecasts when pressure begins?
+\end{highlight}
+\begin{enumerate}
+\item Estimate controlled recovery within five seconds and an opponent shot within twenty.
+\item Compare matching models with and without historical context.
+\item Identify where analysts should review pressing sequences.
+\end{enumerate}
+\section{Dataset}
+Hudl StatsBomb Open Data covers 1,517 matches in the 2015/16 Premier League, La Liga, Serie A and Ligue 1. Each row starts at the first eligible pressure by a team in a possession.
+
+We retained 138,954 of 244,726 candidates after removing ambiguous possession, recent restarts, timing anomalies and incomplete periods. Events capture individual pressure. Collective defensive shape requires tracking.
+\end{pcolumn}
+\begin{pcolumn}
+\section{Exploratory Data Analysis}
+\begin{figure}
+\includegraphics[width=\linewidth]{origins.pdf}
+\caption{Training pressure starts. The pressing team attacks to the right. Darker zones contain more episodes.}
+\end{figure}
+\begin{figure}
+\includegraphics[width=\linewidth]{thirds.pdf}
+\caption{The defensive third has the highest rates for both outcomes. Location belongs in the baseline.}
+\end{figure}
+\begin{table}
+\caption{Training sample by outcome.}
+\small
+\begin{tabularx}{\linewidth}{@{}Xrr@{}}
+\toprule Outcome & Episodes & Share\\\midrule
+Recovery only & 8,912 & 10.80\%\\
+Shot only & 7,479 & 9.06\%\\
+Both & 190 & 0.23\%\\
+Neither & 65,956 & 79.91\%\\\bottomrule
+\end{tabularx}
+\end{table}
+\textbf{A quick regain can still precede a shot.} Separate probabilities allow both events in one episode.
+\end{pcolumn}
+\begin{pcolumn}
+\section{Methodology}
+We split each league by date, keeping every match intact. We trained on 903 matches, selected models on 302 and tested on 312 later matches.
+\begin{figure}
+\begin{tikzpicture}[x=.01\linewidth,y=1.1\pu]
+\node[block] (a) at (50,0) {First eligible pressure};
+\node[block] (b) at (23,-26) {Location, time, score};
+\node[key block] (c) at (76,-26) {Add prior context};
+\node[block] (d) at (50,-53) {Fit each classifier twice per outcome};
+\node[block] (e) at (50,-77) {Compare on the same test fixtures};
+\draw[flow] (a.south) -- ++(0,-5) -| (b.north);
+\draw[flow] (a.south) -- ++(0,-5) -| (c.north);
+\draw[flow] (b.south) -- ++(0,-5) -| (d.north);
+\draw[flow] (c.south) -- ++(0,-5) -| (d.north);
+\draw[flow] (d) -- (e);
+\end{tikzpicture}
+\caption{Context uses the last five minutes of pressure activity and up to five previous opponent fixtures.}
+\end{figure}
+A completed pass, qualifying carry or goalkeeper collection establishes control. Follow up ends at a stoppage. We use only inputs available when pressure starts.
+\section{Preliminary Results}
+Validation selected gradient boosting for both tasks. Each test prediction comes from a frozen model.
+\begin{table}
+\caption{Log loss on 28,640 test episodes. Lower is better.}
+\small
+\begin{tabularx}{\linewidth}{@{}Xrr@{}}
+\toprule Model & Recovery & Shot risk\\\midrule
+Training rate & 0.34729 & 0.30270\\
+Logistic with context & 0.34351 & 0.27100\\
+Forest with context & 0.34272 & 0.26773\\
+Boosting baseline & 0.34285 & \textbf{0.26518}\\
+Boosting with context & \textbf{0.34255} & 0.26528\\\bottomrule
+\end{tabularx}
+\end{table}
+\begin{figure}
+\includegraphics[width=\linewidth]{intervals.pdf}
+\caption{Baseline loss minus context loss. Both 97.5\% intervals include zero across 2,000 match resamples stratified by league.}
+\end{figure}
+\end{pcolumn}
+\begin{pcolumn}
+\section{Analysis}
+\begin{highlight}[Main finding]
+The added history showed no clear gain for either outcome. The joint hypothesis remains unsupported.
+\end{highlight}
+\subsection{Where predictions help}
+The basic boosting model reduced shot log loss by about 12\% relative to the training rate. Its shot ranking achieved an AUC of 0.735. Analysts could use this ranking to select sequences for review.
+\subsection{Where predictions struggle}
+Recovery remained harder to rank. Boosting with context achieved an AUC of 0.588. In one example, Levante recovered the ball 4.78 seconds after pressure despite an estimated probability of only 3.6\%.
+\section{Future Work}
+\begin{itemize}
+\item Check borderline regains against video and repeat the analysis with three and eight second windows.
+\item Test whether defensive cover from tracking data improves recovery estimates.
+\item Evaluate on a later season before applying these rankings to current teams.
+\end{itemize}
+\section{References}
+\begin{thebibliography}{9}
+\bibitem{keys} L. Forcher et al. The keys of pressing to gain the ball. Science and Medicine in Football, 2024.
+\bibitem{ml} L. Forcher et al. Prediction of defensive success in elite soccer using machine learning. Science and Medicine in Football, 2024.
+\bibitem{bauer} P. Bauer and G. Anzer. Data-driven detection of counterpressing in professional football. Data Mining and Knowledge Discovery, 2021.
+\bibitem{peters} A. Peters et al. A rule-based approach to classify counterpressing. International Journal of Performance Analysis in Sport, 2026.
+\bibitem{style} B. Plandolit L\'opez. Balancing pressing intensity and defensive solidity against different passing styles. Hudl StatsBomb Conference, 2024.
+\end{thebibliography}
+\end{pcolumn}
+\end{postercolumns}
+\end{document}
+
