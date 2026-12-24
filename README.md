@@ -2,11 +2,13 @@
 
 **Moazzem Hossain Majumder** · CSE490D · BRAC University
 
-[Research poster](#research-poster) · [Dataset](#dataset) · [Methodology](#methodology) · [Results](#results) · [Feature analysis](#feature-analysis) · [Match study](#match-study) · [Run the notebooks](#run-the-notebooks)
+[Research poster](#research-poster) · [Dataset](#dataset) · [Methodology](#methodology) · [Results](#results) · [Feature analysis](#feature-analysis) · [Tactical analysis](#tactical-analysis) · [Video review](#video-review) · [Match study](#match-study) · [Run the notebooks](#run-the-notebooks)
 
 When a player applies pressure, how likely is their team to regain control within **5 seconds**? How likely is the opponent to shoot within **20 seconds**? Both can happen in one sequence. In 190 training episodes, the pressing team regained control and still faced a shot inside the longer window.
 
 **Main finding.** Expanding the original 14 inputs to 35 improved recovery ranking more than shot ranking. On the same 312 test matches, recovery ROC AUC rose from **0.588 to 0.657** with LightGBM and shot ROC AUC rose from **0.734 to 0.741** with XGBoost. These are exploratory comparisons because the original test results were already known.
+
+**For match analysts.** Reviewing the 10% of test episodes with the highest predicted shot risk would capture **950 of 2,579 shot episodes**. [See the Arsenal example](#video-review) for a review workflow using match clocks and recorded actions.
 
 ![Side by side pitch maps of recovery and shot rates by the location where pressure began](docs/figures/outcomes.png)
 
@@ -193,6 +195,119 @@ Positive ablation values mean that removing the feature increased log loss. Grou
 
 These are exploratory estimates of model dependence. The 95% intervals use 2,000 paired match resamples within leagues and are unadjusted for multiple comparisons. The analysis reuses the test fixtures and cannot establish the causal effect of pressing.
 
+## Tactical analysis
+
+Notebooks 7–10 explore training fixtures and use validation matches for additional model comparisons. Notebooks 11–12 revisit the original test fixtures with the frozen Notebook 5 models. None of these comparisons establishes what would have happened if the team had chosen to hold its position instead of pressing.
+
+### When does shot risk rise?
+
+[Notebook 7](notebooks/07_time_and_match_state.ipynb) uses each half’s clock and assigns stoppage time to its last 15 minute band. From the opening to the closing band, shot risk rose from **7.47% to 10.76%**. The difference was 3.29 percentage points (95% match bootstrap interval 2.59 to 4.02). Giving both bands the same mix of score states and pitch thirds narrowed the gap to **1.94 points**. The data cannot tell us whether fatigue played a role.
+
+Recovery changed by only −0.25 points (95% interval −0.95 to +0.45). There is little evidence here for a single best time to regain possession.
+
+![Recovery stays near 11 percent while shot risk climbs across six periods](docs/figures/tactical/07_clock.png)
+
+<details>
+<summary>Compare the six periods by pitch third and score</summary>
+
+![Recovery and shot rates in each third by period](docs/figures/tactical/07_thirds.png)
+
+![Outcomes when behind, level or ahead](docs/figures/tactical/07_score.png)
+
+</details>
+
+### What happens when a second player joins?
+
+[Notebook 8](notebooks/08_collective_pressing.ipynb) counts distinct teammates with recorded pressure events in the first two seconds, including the initiator. Only **27.75%** of sequences with multiple pressers had overlapping recorded pressure intervals. A second player may have arrived after the first challenge ended.
+
+| Recorded pressers | Training episodes | Recovery within 5 s | Shot within 20 s |
+|---|---:|---:|---:|
+| One | 72,400 | 10.82% | 9.13% |
+| Two | 9,822 | 12.41% | 10.36% |
+| Three or more | 315 | 14.92% | 12.70% |
+
+Changing the counting window to three seconds reverses the recovery ordering. Early regains give teammates less time to join, and the largest group by player count has very few examples. These rates cannot determine how many players a coach should commit.
+
+<details>
+<summary>See where support arrived and how the counting window changes the result</summary>
+
+![Share of pressure starts with another recorded presser within two seconds](docs/figures/tactical/08_support.png)
+
+![Recovery and shot rates using one, two and three second counting windows](docs/figures/tactical/08_windows.png)
+
+</details>
+
+**A separate forecast two seconds into play.** Only episodes still active without either outcome qualify. Adding the observed count improved validation recovery ROC AUC from 0.6124 to 0.6226 and shot ROC AUC from 0.6777 to 0.6783. This task has three seconds left for recovery and eighteen for shots. The original models never see these later pressure events.
+
+### How does opponent style affect the matchup?
+
+[Notebook 9](notebooks/09_playing_style_clusters.ipynb) groups clubs before each fixture using three to five previous matches. K Means uses long pass share, forward pass share, completion rate and passes per passing possession. Two groups had the strongest silhouette score (0.461) among two to six groups. **37 of 80 clubs** appeared in both profiles during training.
+
+| Opponent profile | Long passes | Passes per passing possession | Pressing team recovery | Opponent shot |
+|---|---:|---:|---:|---:|
+| P1 · Shorter buildup | 18.59% | 5.00 | 10.45% | 9.42% |
+| P2 · More direct | 23.70% | 3.71 | 11.51% | 9.10% |
+
+[Notebook 10](notebooks/10_tactical_matchups.ipynb) pairs those profiles with the pressing team’s recent pressure height and frequency. The patterns help analysts choose comparable opponents. Adding the interaction to a logistic model with both profiles increased validation recovery log loss by 0.000072 and reduced shot loss by just 0.000004. The pairing added little predictive value.
+
+![Observed matchup rates compared with rates standardized to the same distribution of pitch thirds](docs/figures/tactical/10_pairs.png)
+
+<details>
+<summary>Explore the passing profiles and matchup maps</summary>
+
+![Training profiles projected onto two principal components and group averages](docs/figures/tactical/09_profiles.png)
+
+![Mix of recent passing styles for twelve clubs](docs/figures/tactical/09_clubs.png)
+
+![Pressing outcomes by pitch third against each profile](docs/figures/tactical/09_style_pitch.png)
+
+![Opponent shot rate by pressure location and matchup](docs/figures/tactical/10_pitch.png)
+
+</details>
+
+### How dangerous were the chances?
+
+[Notebook 11](notebooks/11_expected_recovery_and_exposure.ipynb) compares the sum of each team’s predicted probabilities with its observed counts. Across 28,640 test episodes, the models expected 3,184 quick regains and 2,644 shot episodes. We observed 3,161 and 2,579 respectively.
+
+The maps show **observed expected goals (xG) per 100 pressure starts** over the next twenty seconds. Defensive third starts yielded 2.01 opponent xG per 100, compared with 0.38 in the attacking third. Average xG per shot episode was similar (0.103 and 0.109). The main difference was how often opponents shot. Episode windows can overlap, so these figures cannot be added up as official match xG.
+
+![Expected goals created and conceded by the pressing team by pressure origin](docs/figures/tactical/11_exposure.png)
+
+<details>
+<summary>Check calibration and the uncertainty around team comparisons</summary>
+
+![Observed outcomes in ten groups of predicted probability](docs/figures/tactical/11_calibration.png)
+
+![Club differences from forecasts per 100 starts with match bootstrap intervals for the eight largest samples](docs/figures/tactical/11_clubs.png)
+
+</details>
+
+## Video review
+
+[Notebook 12](notebooks/12_video_review_case_studies.ipynb) ranks the 28,640 test episodes separately for each outcome. With time to review 2,864 sequences, an analyst would find the following results.
+
+| Highest ranked 10% | Positive episodes found | Positive rate in shortlist | Share of all positives found | Rate relative to random review |
+|---|---:|---:|---:|---:|
+| Quick recovery | 557 of 3,161 | 19.45% | 17.62% | 1.76× |
+| Opponent shot | 950 of 2,579 | 33.17% | 36.84% | 3.68× |
+
+Ranking within each team’s individual fixtures still yielded **3.22×** the overall shot rate. Most shot episodes fell outside the shortlist, so a review should also include a random sample.
+
+![Share of positive episodes found at different review budgets](docs/figures/tactical/12_budget.png)
+
+**Arsenal case study.** Across eight fixtures and 308 starts, Arsenal recorded 43 quick recoveries against 34.7 expected and faced 20 shot episodes against 28.1 expected. The notebook selects up to two episodes per outcome per fixture, leaving 28 unique sequences after removing duplicates. The two examples below show a blocked shot by West Bromwich Albion and a West Ham possession that ended the review window without a shot.
+
+![Event reconstructions from two Arsenal pressing episodes](docs/figures/tactical/12_replays.png)
+
+<details>
+<summary>Compare Arsenal’s pressure locations and both forecasts</summary>
+
+![Arsenal pressure locations and risk categories using training outcome rates as reference lines](docs/figures/tactical/12_club.png)
+
+</details>
+
+Change the club in Notebook 12 to build another shortlist. The exported review file hides outcomes, and the debrief adds the results. Match IDs and clocks within each half help locate the sequences in separately obtained footage. The repository contains event reconstructions only.
+
 ## Match study
 
 **Leicester City vs AFC Bournemouth · 2 January 2016.** Across 48 eligible Leicester pressure episodes, Leicester regained control within five seconds in six and Bournemouth shot within twenty seconds in seven. Each dotted line connects the starting pressure to the recorded outcome. The ball may have travelled through several players along the way.
@@ -217,6 +332,8 @@ Bournemouth entered the attacking third within twenty seconds in 11 episodes, si
 </details>
 
 ## Research poster
+
+The poster covers Notebooks 1–6. The tactical analysis and video review above extend that work.
 
 [Poster through Notebook 5](https://github.com/moazzem-hossain-majumder/football-pressing-risk-recovery/blob/3a221611700ef0f7aae4d0e15ab50303986df567/CSE490D_Poster/Pressing_Project/poster.pdf) · [Original poster before Notebook 5](https://github.com/moazzem-hossain-majumder/football-pressing-risk-recovery/blob/5f8a628b59ab3450d264b548989f9fb58d93876d/CSE490D_Poster/Pressing_Project/poster.pdf)
 
@@ -251,6 +368,14 @@ Run each notebook from top to bottom, in order. The first run requires internet 
 | [04 · Evaluation](notebooks/04_final_evaluation.ipynb) | Loads those pipelines and saves `test_metrics.csv` and `intervals.csv` in the same directory. |
 | [05 · Advanced features and boosting](notebooks/05_advanced_features_and_boosting.ipynb) | Compares the original and advanced features and saves models, validation scores, comparisons and paired intervals under `outputs/advanced_models/`. |
 | [06 · SHAP, importance and ablation](notebooks/06_feature_importance_shap_and_ablation.ipynb) | Uses native TreeSHAP from the fitted libraries and writes importance scores, episode explanations and ablations under `outputs/feature_analysis/`. |
+| [07 · Time and match state](notebooks/07_time_and_match_state.ipynb) | Compares six periods, score states and pitch thirds with match bootstrap intervals. |
+| [08 · Collective pressing](notebooks/08_collective_pressing.ipynb) | Scans raw events for pressers and team profiles, then tests a separate forecast at two seconds. |
+| [09 · Playing style clusters](notebooks/09_playing_style_clusters.ipynb) | Fits and checks rolling passing profiles from Notebook 8. |
+| [10 · Tactical matchups](notebooks/10_tactical_matchups.ipynb) | Compares profile pairs and tests their interaction on validation matches. |
+| [11 · Expected recovery and exposure](notebooks/11_expected_recovery_and_exposure.ipynb) | Reproduces Notebook 5 forecasts, compares clubs and maps xG. |
+| [12 · Video review case studies](notebooks/12_video_review_case_studies.ipynb) | Tests review budgets, reconstructs sequences and exports a club shortlist. |
+
+Notebooks 7–12 write to `outputs/tactical/`. Notebook 8 reads all 1,517 match files and supplies inputs for 9–11. Notebook 12 uses the scored episodes from 11 and raw events. Its two review files are `12_blind_review.csv` and `12_debrief.csv`.
 
 The downloader stores source files under `data/raw/football_pressing_study/`. The audit creates `outputs/football_dataset_audit_20261119/pressure_episodes.csv.gz`. Git excludes these local artifacts.
 
