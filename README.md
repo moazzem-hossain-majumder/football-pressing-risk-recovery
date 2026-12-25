@@ -2,13 +2,15 @@
 
 **Moazzem Hossain Majumder** · CSE490D · BRAC University
 
-[Research poster](#research-poster) · [Dataset](#dataset) · [Methodology](#methodology) · [Results](#results) · [Feature analysis](#feature-analysis) · [Tactical analysis](#tactical-analysis) · [Video review](#video-review) · [Match study](#match-study) · [Run the notebooks](#run-the-notebooks)
+[Research poster](#research-poster) · [Dataset](#dataset) · [Methodology](#methodology) · [Results](#results) · [Feature analysis](#feature-analysis) · [Tactical analysis](#tactical-analysis) · [Video review](#video-review) · [Validation](#validation-and-practical-use) · [Match study](#match-study) · [Run the notebooks](#run-the-notebooks)
 
 When a player applies pressure, how likely is their team to regain control within **5 seconds**? How likely is the opponent to shoot within **20 seconds**? Both can happen in one sequence. In 190 training episodes, the pressing team regained control and still faced a shot inside the longer window.
 
 **Main finding.** Expanding the original 14 inputs to 35 improved recovery ranking more than shot ranking. On the same 312 test matches, recovery ROC AUC rose from **0.588 to 0.657** with LightGBM and shot ROC AUC rose from **0.734 to 0.741** with XGBoost. These are exploratory comparisons because the original test results were already known.
 
 **For match analysts.** Reviewing the 10% of test episodes with the highest predicted shot risk would capture **950 of 2,579 shot episodes**. [See the Arsenal example](#video-review) for a review workflow using match clocks and recorded actions.
+
+**External check.** On 12,307 starts in the 2023/24 Women’s Super League, the frozen models reached ROC AUC **0.655 for recovery** and **0.794 for shots**. At a fixed weekly review budget, the advanced model found more quick regains than the four input model. The two found similar numbers of shot episodes. [See validation and practical use](#validation-and-practical-use).
 
 ![Side by side pitch maps of recovery and shot rates by the location where pressure began](docs/figures/outcomes.png)
 
@@ -110,7 +112,7 @@ The earliest third of validation dates in each league was reserved for AdaBoost 
 
 ![Test log loss with 14 and 35 features for each boosting model](docs/figures/advanced.png)
 
-Against the original 14 input model, the paired loss reductions were **0.01372** for recovery (97.5% interval 0.01233 to 0.01522) and **0.00135** for shots (0.00063 to 0.00215). We resampled whole matches 2,000 times within leagues. These intervals describe variation across the existing fixtures. A different season is needed to confirm the gains independently.
+Against the original 14 input model, the paired loss reductions were **0.01372** for recovery (97.5% interval 0.01233 to 0.01522) and **0.00135** for shots (0.00063 to 0.00215). We resampled whole matches 2,000 times within leagues. These intervals describe variation across the existing fixtures. The later WSL evaluation checks transfer of the frozen models. Confirming the size of these gains over the original 14 inputs still requires an independent comparison.
 
 ### Notebook 4 · Original comparison
 
@@ -308,6 +310,170 @@ Ranking within each team’s individual fixtures still yielded **3.22×** the ov
 
 Change the club in Notebook 12 to build another shortlist. The exported review file hides outcomes, and the debrief adds the results. Match IDs and clocks within each half help locate the sequences in separately obtained footage. The repository contains event reconstructions only.
 
+## Validation and practical use
+
+Notebooks 13–17 ask how much the conclusions depend on the clock, the competition and the way a team selects clips. The original 2015/16 test results above remain the reference. The later Women’s Super League (WSL) season provides a separate evaluation of the frozen models.
+
+### How much does the deadline matter?
+
+[Notebook 13](notebooks/13_outcome_window_sensitivity.ipynb) refits LightGBM for recovery and XGBoost for shots at three deadlines each. All six experiments use the same **28,559 test starts**. We excluded 395 episodes across all partitions, including 81 test starts, because the period ended too soon for the 30 second label. This explains small differences from the full test results.
+
+| Outcome | Deadline | Positive episodes | Event rate | ROC AUC | Log loss | Loss reduction vs training rate |
+|---|---:|---:|---:|---:|---:|---:|
+| Recovery | 3 s | 1,899 | 6.65% | 0.6933 | 0.22695 | 7.17% |
+| Recovery | 5 s | 3,149 | 11.03% | 0.6577 | 0.32851 | 5.35% |
+| Recovery | 8 s | 4,699 | 16.45% | 0.6132 | 0.43430 | 2.87% |
+| Shot | 10 s | 1,649 | 5.77% | 0.8477 | 0.16765 | 24.05% |
+| Shot | 20 s | 2,573 | 9.01% | 0.7406 | 0.26417 | 12.76% |
+| Shot | 30 s | 3,115 | 10.91% | 0.7020 | 0.31152 | 9.60% |
+
+Shorter deadlines were easier to rank. A ten second shot model would leave out **924** of the 2,573 shot episodes counted at twenty seconds. We keep the original five and twenty second questions. Across all deadlines, shuffling possession features hurt recovery forecasts most, while shuffling location features hurt shot forecasts most among the three groups tested.
+
+![Observed recovery and shot rates by starting tile for all six deadlines](docs/figures/validation/13_horizons.png)
+
+<details>
+<summary>Compare model performance, additional events and feature dependence</summary>
+
+![Event rates, ROC AUC and relative loss improvement by deadline](docs/figures/validation/13_metrics.png)
+
+![Extra positive episodes when extending recovery from three to eight seconds and shot risk from ten to thirty](docs/figures/validation/13_extra.png)
+
+![Changes in log loss after shuffling each feature group](docs/figures/validation/13_importance.png)
+
+[Window metrics and intervals](docs/results/validation/13_windows.csv) · [Rates by third](docs/results/validation/13_thirds.csv) · [Permutation penalties](docs/results/validation/13_permutations.csv)
+
+</details>
+
+### Can the forecasts transfer to another competition?
+
+[Notebook 14](notebooks/14_league_and_external_validation.ipynb) runs two different checks.
+
+**Leave one league out.** We removed the historical team and passing inputs and related interactions, leaving 24 features. Each fold fits preprocessing and classifiers on three leagues, then evaluates every fixture in the fourth. All eight forecasts beat their training rate benchmark on log loss. These folds measure transfer within 2015/16. Earlier work across these leagues informed the choice of algorithms and settings.
+
+| Excluded league | Fixtures | Recovery AUC | Shot AUC | Recovery loss | Shot loss |
+|---|---:|---:|---:|---:|---:|
+| La Liga | 380 | 0.6457 | 0.7369 | 0.33498 | 0.26113 |
+| Ligue 1 | 377 | 0.6630 | 0.7368 | 0.33464 | 0.25422 |
+| Premier League | 380 | 0.6457 | 0.7371 | 0.32284 | 0.27987 |
+| Serie A | 380 | 0.6411 | 0.7469 | 0.32710 | 0.27281 |
+
+**Later season with frozen models.** The [2023/24 WSL fixture list](https://github.com/hudl/open-data/blob/4b73468fc5b0f1950f9f66fada70ad3a4f9327cb/data/matches/37/281.json) covers 132 matches. The audit found 495,189 events, 51,705 pressures and **12,307 eligible starts**. All reconstructed final scores matched the fixture records. We applied the original 35 input models without refitting. Earlier WSL fixtures supplied passing histories. For clubs with no training history, the original imputer handled missing team outcome features.
+
+| Sample | Outcome | Observed | Forecast | ROC AUC | Average precision | Log loss |
+|---|---|---:|---:|---:|---:|---:|
+| 2015/16 test | Recovery | 11.04% | 11.12% | 0.6569 | 0.1707 | 0.32882 |
+| 2015/16 test | Shot | 9.00% | 9.23% | 0.7409 | 0.3001 | 0.26393 |
+| WSL 2023/24 | Recovery | 10.48% | 9.42% | 0.6554 | 0.1565 | 0.31862 |
+| WSL 2023/24 | Shot | 8.85% | 9.52% | 0.7938 | 0.3758 | 0.24329 |
+
+Recovery ranking was similar across samples. Shot ranking was stronger in the WSL sample, although the model overestimated the average shot rate. Competition, era, players and history availability changed together. We cannot isolate the reason for the difference.
+
+![Observed and predicted recovery and shot rates across the WSL pitch](docs/figures/validation/14_external_pitch.png)
+
+<details>
+<summary>Inspect the four league holdouts and the external audit</summary>
+
+![Recovery and shot ROC AUC for each league excluded from training](docs/figures/validation/14_transfer.png)
+
+![Observed minus predicted rates by pitch tile across held leagues](docs/figures/validation/14_holdout_pitch.png)
+
+[League comparisons](docs/results/validation/14_leagues.csv) · [WSL match audit](docs/results/validation/14_external_audit.csv) · [External metrics and intervals](docs/results/validation/14_external_metrics.csv)
+
+</details>
+
+### Can staff trust the probabilities?
+
+[Notebook 15](notebooks/15_probability_calibration.ipynb) fits Platt scaling and isotonic regression on 9,297 starts from 103 early validation fixtures. The table compares log loss on later samples. The last column gives the raw observed rate minus the forecast, in percentage points, with a 95% match bootstrap interval.
+
+| Sample | Outcome | Raw loss | Platt loss | Isotonic loss | Raw gap (95% interval) |
+|---|---|---:|---:|---:|---:|
+| Original test | Recovery | 0.328824 | 0.328757 | 0.330169 | -0.08 (-0.47 to +0.31) |
+| WSL | Recovery | 0.318616 | 0.319681 | 0.321443 | +1.06 (+0.54 to +1.63) |
+| Original test | Shot | 0.263934 | 0.263960 | 0.264483 | -0.23 (-0.56 to +0.09) |
+| WSL | Shot | 0.243287 | 0.243464 | 0.246777 | -0.67 (-1.11 to -0.22) |
+
+The raw WSL forecasts underestimated quick regains and overestimated shots. In the middle third, WSL recoveries exceeded predictions by 1.84 percentage points. Neither adjustment improved WSL log loss for either target. We retained the frozen forecasts and recommend checking local calibration before using probabilities for team targets.
+
+<details>
+<summary>Check reliability by probability, pitch location, league, period and style</summary>
+
+![Observed outcomes against raw, Platt and isotonic forecasts in ten groups](docs/figures/validation/15_reliability.png)
+
+![Spatial forecast errors in the original test and WSL samples](docs/figures/validation/15_bias_pitch.png)
+
+![Original test subgroup errors with match bootstrap intervals](docs/figures/validation/15_groups.png)
+
+[Calibration slopes, intercepts, errors and scores](docs/results/validation/15_calibration.csv) · [Subgroup diagnostics](docs/results/validation/15_subgroups.csv)
+
+</details>
+
+### Does the advanced model beat simple scouting rules?
+
+[Notebook 16](notebooks/16_tactical_baselines.ipynb) gives each strategy the same number of review slots within each team and fixture. At 10% rounded up, that means **3,146 clips** on the original test and **1,351 clips** in the WSL for each target. The earlier global shortlist used 2,864 clips. Here each tied candidate gets its expected share of the remaining slots.
+
+| Selection rule | Original recovery yield | Original shot yield | WSL recovery yield | WSL shot yield |
+|---|---:|---:|---:|---:|
+| Random | 11.02% | 9.00% | 10.51% | 8.86% |
+| Near own goal | 15.51% | 27.86% | 12.58% | 33.53% |
+| Defensive third | 14.70% | 19.13% | 11.39% | 23.78% |
+| Late minute | 10.16% | 10.31% | 9.96% | 9.88% |
+| Young possession | 2.29% | 7.37% | 2.37% | 6.59% |
+| Four inputs | 16.24% | 29.07% | 12.81% | 34.57% |
+| Advanced | 18.18% | 28.99% | 15.84% | 34.64% |
+
+**Recovery review.** Compared with the four input model, advanced ranking found 1.94 more regains per 100 clips on the original test (95% interval 0.68 to 3.20) and 3.03 more in the WSL (0.96 to 4.99).
+
+**Shot review.** The difference was −0.08 and +0.07 per 100 clips respectively. Both intervals included zero. Even sorting by distance to goal alone found 27.86 shot episodes per 100 original clips. At this budget the simpler four input model is a strong option for shot review. The comparison measures event yield, not analyst time saved.
+
+![Where the advanced model and simple rules choose clips at the same review budget](docs/figures/validation/16_selection.png)
+
+<details>
+<summary>Compare other budgets and uncertainty in the gains</summary>
+
+![Relevant episodes per 100 clips across four review budgets](docs/figures/validation/16_budgets.png)
+
+![Additional relevant events per 100 clips against each rule with paired intervals](docs/figures/validation/16_gain.png)
+
+[All review budgets](docs/results/validation/16_review.csv) · [Paired differences and intervals](docs/results/validation/16_gain.csv)
+
+</details>
+
+### Does predicting chance quality improve the shortlist?
+
+[Notebook 17](notebooks/17_expected_defensive_exposure.ipynb) predicts **opponent xG in the next 20 seconds**. Notebook 11 described observed xG after pressure. This experiment forecasts it at pressure onset, before any shot is known. Multiple attempts can contribute to the same window.
+
+The two stage model multiplies the shot probability by the predicted total xG conditional on a shot episode. The shot only benchmark uses a fixed conditional mean of 0.1055 xG from training. Direct regression predicts the amount across all starts, including zeros. Validation selected four leaves per tree for the conditional model and ten for direct regression.
+
+| Sample | Method | Mean squared error | Forecast xG per 100 starts | Share of xG captured at 10% |
+|---|---|---:|---:|---:|
+| Original test | Constant | 0.0025792 | 0.980 | No ranking |
+| Original test | Shot only | 0.0024378 | 0.974 | 35.958% |
+| Original test | Two stage | 0.0024115 | 0.985 | 35.957% |
+| Original test | Direct | 0.0024118 | 0.983 | 35.823% |
+| WSL | Constant | 0.0028637 | 0.980 | No ranking |
+| WSL | Shot only | 0.0026359 | 1.004 | 45.305% |
+| WSL | Two stage | 0.0026059 | 1.050 | 42.792% |
+| WSL | Direct | 0.0026181 | 1.074 | 43.635% |
+
+The two stage model reduced mean squared error by about **1%** versus the shot only benchmark in both samples. It changed 231 original selections without materially changing captured xG. In the WSL it changed 94 selections and captured **42.79%** of exposure versus **45.31%** for shot ranking alone. The observed shortlist difference has no uncertainty interval. WSL results from earlier experiments were already visible, so treat this extension as exploratory.
+
+For a short review list, shot probability remains a useful reference. For a team report, compare predicted exposure with observed totals of 0.936 xG per 100 starts on the original test and 1.088 in the WSL. Windows can overlap, so these figures should not be summed as official match xG.
+
+![Observed and predicted opponent xG per 100 pressure starts for both samples](docs/figures/validation/17_exposure_pitch.png)
+
+<details>
+<summary>Inspect chance quality, forecast reliability and shortlist yield</summary>
+
+![Distribution of total xG among episodes with a shot](docs/figures/validation/17_quality_distribution.png)
+
+![Observed versus forecast xG grouped by predicted exposure](docs/figures/validation/17_reliability.png)
+
+![Share of observed xG captured by each ranking at the same budget](docs/figures/validation/17_review.png)
+
+[Validation settings](docs/results/validation/17_validation.csv) · [Exposure metrics and intervals](docs/results/validation/17_exposure.csv) · [Shortlist comparisons](docs/results/validation/17_review.csv)
+
+</details>
+
 ## Match study
 
 **Leicester City vs AFC Bournemouth · 2 January 2016.** Across 48 eligible Leicester pressure episodes, Leicester regained control within five seconds in six and Bournemouth shot within twenty seconds in seven. Each dotted line connects the starting pressure to the recorded outcome. The ball may have travelled through several players along the way.
@@ -374,8 +540,15 @@ Run each notebook from top to bottom, in order. The first run requires internet 
 | [10 · Tactical matchups](notebooks/10_tactical_matchups.ipynb) | Compares profile pairs and tests their interaction on validation matches. |
 | [11 · Expected recovery and exposure](notebooks/11_expected_recovery_and_exposure.ipynb) | Reproduces Notebook 5 forecasts, compares clubs and maps xG. |
 | [12 · Video review case studies](notebooks/12_video_review_case_studies.ipynb) | Tests review budgets, reconstructs sequences and exports a club shortlist. |
+| [13 · Outcome window sensitivity](notebooks/13_outcome_window_sensitivity.ipynb) | Refits six forecasts on a common sample and compares spatial patterns and feature dependence. |
+| [14 · League and external validation](notebooks/14_league_and_external_validation.ipynb) | Runs four league holdouts, audits the WSL fixtures and evaluates the frozen models. |
+| [15 · Probability calibration](notebooks/15_probability_calibration.ipynb) | Compares raw and adjusted forecasts across competitions and subgroups. |
+| [16 · Tactical baselines](notebooks/16_tactical_baselines.ipynb) | Compares seven ranking methods under equal review budgets. |
+| [17 · Expected defensive exposure](notebooks/17_expected_defensive_exposure.ipynb) | Predicts opponent xG and compares the chances captured by different shortlists. |
 
 Notebooks 7–12 write to `outputs/tactical/`. Notebook 8 reads all 1,517 match files and supplies inputs for 9–11. Notebook 12 uses the scored episodes from 11 and raw events. Its two review files are `12_blind_review.csv` and `12_debrief.csv`.
+
+Notebooks 13–17 write to `outputs/validation_studies/`. Notebook 14 downloads the 132 WSL event files on first use into `data/external/wsl_2023_24/` and builds `14_external.csv.gz` for Notebooks 15–17. Run Notebook 14 before those three. The [published result tables](docs/results/validation/) and [figures](docs/figures/validation/) can be read without downloading event data.
 
 The downloader stores source files under `data/raw/football_pressing_study/`. The audit creates `outputs/football_dataset_audit_20261119/pressure_episodes.csv.gz`. Git excludes these local artifacts.
 
